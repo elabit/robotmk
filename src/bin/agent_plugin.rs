@@ -1,7 +1,7 @@
 use camino::Utf8PathBuf;
 use clap::Parser;
 use robotmk::{
-    config::Config,
+    config::{Config, OtlpExportBasicAuth, OtlpExportConfig},
     lock::Locker,
     results::ConfigSection,
     results::results_directory,
@@ -33,6 +33,22 @@ fn config_path_from_env() -> Result<Utf8PathBuf, String> {
         Err(VarError::NotUnicode(path)) => return Err(format!("Path {path:?} is not utf-8.")),
     };
     Ok(Utf8PathBuf::from(config_dir).join("robotmk.json"))
+}
+
+/// Checkmk does not use the password, keep it out of the agent output.
+fn obfuscate_otlp_export_password(config: Config) -> Config {
+    Config {
+        otlp_export: config.otlp_export.map(|otlp_export| OtlpExportConfig {
+            basic_auth: otlp_export
+                .basic_auth
+                .map(|basic_auth| OtlpExportBasicAuth {
+                    password: "***".into(),
+                    ..basic_auth
+                }),
+            ..otlp_export
+        }),
+        ..config
+    }
 }
 
 fn report_config_section(section: &ConfigSection) {
@@ -78,7 +94,10 @@ fn main() {
             return;
         }
     };
-    report_config_section(&ConfigSection::FileContent(raw));
+    report_config_section(&ConfigSection::FileContent(
+        serde_json::to_string(&obfuscate_otlp_export_password(config.clone()))
+            .expect("Config was read from JSON, so it should serialize to JSON"),
+    ));
     let sections = read(
         results_directory(&config.runtime_directory),
         &Locker::new(&config_path, None),

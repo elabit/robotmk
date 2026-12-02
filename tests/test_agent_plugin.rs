@@ -1,6 +1,9 @@
 use assert_cmd::cargo::cargo_bin_cmd;
 use camino::{Utf8Path, Utf8PathBuf};
-use robotmk::config::{CondaConfig, Config, RCCConfig, RCCProfileConfig};
+use robotmk::config::{
+    CondaConfig, Config, OtlpExportBasicAuth, OtlpExportConfig, OtlpExportProtocol, RCCConfig,
+    RCCProfileConfig,
+};
 use robotmk::lock::Locker;
 use robotmk::results::{ConfigSection, results_directory};
 use robotmk::section::{Host, WritePiggybackSection, WriteSection};
@@ -16,7 +19,7 @@ fn test_agent_plugin() -> anyhow::Result<()> {
     let temp_dir = tempdir()?;
     let temp_dir_path = Utf8PathBuf::try_from(temp_dir.path().to_path_buf())?;
 
-    let config = create_config(&temp_dir_path);
+    let config = create_config(&temp_dir_path, "secret");
     let config_path = temp_dir_path.join("robotmk.json");
     write(&config_path, serde_json::to_string(&config)?)?;
     create_dir(results_directory(&temp_dir_path))?;
@@ -29,7 +32,9 @@ fn test_agent_plugin() -> anyhow::Result<()> {
         String::from_utf8(output.stdout)?,
         format!(
             "<<<robotmk_config_v2:sep(0)>>>\n{}\n{}",
-            serde_json::to_string(&ConfigSection::FileContent(serde_json::to_string(&config)?))?,
+            serde_json::to_string(&ConfigSection::FileContent(serde_json::to_string(
+                &create_config(&temp_dir_path, "***")
+            )?))?,
             "<<<section:sep(0)>>>
 {\"a\":\"a\",\"b\":123}
 <<<<piggy>>>>
@@ -43,7 +48,7 @@ fn test_agent_plugin() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn create_config(runtime_dir: &Utf8Path) -> Config {
+fn create_config(runtime_dir: &Utf8Path, otlp_export_password: &str) -> Config {
     Config {
         runtime_directory: runtime_dir.into(),
         rcc_config: RCCConfig {
@@ -55,7 +60,16 @@ fn create_config(runtime_dir: &Utf8Path) -> Config {
             micromamba_binary_path: "/micromamba".into(),
             base_directory: Utf8PathBuf::default(),
         },
-        otlp_export: None,
+        otlp_export: Some(OtlpExportConfig {
+            protocol: OtlpExportProtocol::Http,
+            host: "checkmk.example.com".into(),
+            port: 4318,
+            tls: None,
+            basic_auth: Some(OtlpExportBasicAuth {
+                username: "robotmk".into(),
+                password: otlp_export_password.into(),
+            }),
+        }),
         plan_groups: vec![],
     }
 }
