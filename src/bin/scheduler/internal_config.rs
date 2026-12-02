@@ -485,6 +485,7 @@ mod tests {
                     micromamba_binary_path: "/micromamba".into(),
                     base_directory: Utf8PathBuf::from("/conda_base"),
                 },
+                otlp_export: None,
                 plan_groups: vec![
                     config::SequentialPlanGroup {
                         plans: vec![rcc_plan_config()],

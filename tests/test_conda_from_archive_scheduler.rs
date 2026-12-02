@@ -99,6 +99,7 @@ fn create_config(
             robocorp_home_base: Utf8PathBuf::default(),
         },
         conda_config,
+        otlp_export: None,
         plan_groups: vec![SequentialPlanGroup {
             plans: vec![PlanConfig {
                 id: plan_id.into(),

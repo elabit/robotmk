@@ -172,6 +172,7 @@ fn create_config(
         runtime_directory: runtime_dir.into(),
         rcc_config,
         conda_config,
+        otlp_export: None,
         plan_groups: vec![
             SequentialPlanGroup {
                 plans: vec![
