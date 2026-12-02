@@ -88,6 +88,7 @@ pub struct Plan {
     pub metadata: config::PlanMetadata,
     pub group_affiliation: GroupAffiliation,
     pub machine_id: Option<String>,
+    pub otlp_export: Option<config::OtlpExportConfig>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -242,6 +243,7 @@ pub fn from_external_config(
                     execution_interval: sequential_group.execution_interval,
                 },
                 machine_id: machine_id.clone(),
+                otlp_export: external_config.otlp_export.clone(),
             });
         }
     }
