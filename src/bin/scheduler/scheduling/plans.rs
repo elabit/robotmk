@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use log::info;
 use robotmk::section::WritePiggybackSection;
 use robotmk::termination::{ContextUnrecoverable, Terminate};
-use std::fs::create_dir_all;
+use std::fs::{create_dir_all, write};
 
 pub fn run_plan(plan: &Plan) -> Result<PlanExecutionReport, Terminate> {
     info!(
@@ -62,9 +62,30 @@ fn produce_plan_results(plan: &Plan) -> Result<PlanExecutionReport, Terminate> {
     create_dir_all(&output_directory).context(format!(
         "Failed to create directory for plan run: {output_directory}"
     ))?;
+    let robot = match &plan.otlp_export {
+        Some(otlp_export) => {
+            let ca_certificate_path = match otlp_export
+                .tls
+                .as_ref()
+                .and_then(|tls| tls.ca_certificate.as_ref())
+            {
+                Some(ca_certificate) => {
+                    let path = output_directory.join("otlp_export_ca.pem");
+                    write(&path, ca_certificate)
+                        .context(format!("Failed to write CA certificate to {path}"))?;
+                    Some(path)
+                }
+                None => None,
+            };
+            plan.robot
+                .clone()
+                .with_otlp_export_listener(otlp_export, ca_certificate_path.as_deref())
+        }
+        None => plan.robot.clone(),
+    };
 
     let (attempt_reports, rebot) = run_attempts_with_rebot(&PlanRunSpec {
-        robot: &plan.robot,
+        robot: &robot,
         id: &plan.id,
         environment: &plan.environment,
         session: &plan.session,

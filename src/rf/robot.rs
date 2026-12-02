@@ -1,7 +1,10 @@
 use crate::command_spec::CommandSpec;
-use crate::config::{RetryStrategy, RobotConfig};
+use crate::config::{OtlpExportConfig, OtlpExportProtocol, RetryStrategy, RobotConfig};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use camino::{Utf8Path, Utf8PathBuf};
+use std::net::Ipv6Addr;
 
 pub const PYTHON_EXECUTABLE: &str = "python";
 
@@ -37,6 +40,59 @@ impl Robot {
             command_line_args: Self::config_to_command_line_args(robot_config),
             n_attempts_max,
             retry_strategy,
+        }
+    }
+
+    /// Returns the robot with the listener of the Robotmk library, which exports the test results.
+    /// The user installs the library into the environment of the plan.
+    pub fn with_otlp_export_listener(
+        self,
+        otlp_export: &OtlpExportConfig,
+        ca_certificate_path: Option<&Utf8Path>,
+    ) -> Self {
+        let listener = format!(
+            "RobotmkLibrary.instrumentation.listener.RobotmkListener;protocol={protocol};endpoint={scheme}://{host}:{port}{certificate}",
+            protocol = match otlp_export.protocol {
+                OtlpExportProtocol::Http => "http/protobuf",
+                OtlpExportProtocol::Grpc => "grpc",
+            },
+            scheme = if otlp_export.tls.is_some() {
+                "https"
+            } else {
+                "http"
+            },
+            host = if otlp_export.host.parse::<Ipv6Addr>().is_ok() {
+                format!("[{}]", otlp_export.host)
+            } else {
+                otlp_export.host.clone()
+            },
+            port = otlp_export.port,
+            certificate = ca_certificate_path
+                .map(|path| format!(";certificate={path}"))
+                .unwrap_or_default(),
+        );
+        // The listener reads the headers from the environment, so that the credentials do not
+        // show up in the command line.
+        let headers = otlp_export.basic_auth.as_ref().map(|basic_auth| {
+            let credentials =
+                STANDARD.encode(format!("{}:{}", basic_auth.username, basic_auth.password));
+            (
+                "OTEL_EXPORTER_OTLP_HEADERS".to_string(),
+                format!("Authorization=Basic%20{credentials}"),
+            )
+        });
+        Self {
+            command_line_args: self
+                .command_line_args
+                .into_iter()
+                .chain(["--listener".into(), listener])
+                .collect(),
+            envs_rendered_obfuscated: self
+                .envs_rendered_obfuscated
+                .into_iter()
+                .chain(headers)
+                .collect(),
+            ..self
         }
     }
 
@@ -130,7 +186,9 @@ impl Robot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{RobotFrameworkObfuscatedEnvVar, RobotFrameworkVariable};
+    use crate::config::{
+        OtlpExportBasicAuth, OtlpExportTls, RobotFrameworkObfuscatedEnvVar, RobotFrameworkVariable,
+    };
 
     #[test]
     fn test_new_command_line_args_empty() {
@@ -256,6 +314,73 @@ mod tests {
             )
             .envs_rendered_obfuscated,
             vec![("NAME".into(), "value".into())]
+        );
+    }
+
+    fn robot() -> Robot {
+        Robot {
+            robot_target: "suite.robot".into(),
+            n_attempts_max: 1,
+            command_line_args: vec![],
+            envs_rendered_obfuscated: vec![],
+            retry_strategy: RetryStrategy::Complete,
+        }
+    }
+
+    #[test]
+    fn with_otlp_export_listener_without_tls() {
+        let robot = robot().with_otlp_export_listener(
+            &OtlpExportConfig {
+                protocol: OtlpExportProtocol::Http,
+                host: "checkmk.example.com".into(),
+                port: 4318,
+                tls: None,
+                basic_auth: None,
+            },
+            None,
+        );
+
+        assert_eq!(
+            robot.command_line_args,
+            [
+                "--listener",
+                "RobotmkLibrary.instrumentation.listener.RobotmkListener;protocol=http/protobuf;endpoint=http://checkmk.example.com:4318"
+            ]
+        );
+        assert!(robot.envs_rendered_obfuscated.is_empty());
+    }
+
+    #[test]
+    fn with_otlp_export_listener_with_tls_and_basic_auth() {
+        let robot = robot().with_otlp_export_listener(
+            &OtlpExportConfig {
+                protocol: OtlpExportProtocol::Grpc,
+                host: "::1".into(),
+                port: 4317,
+                tls: Some(OtlpExportTls {
+                    ca_certificate: Some("certificate".into()),
+                }),
+                basic_auth: Some(OtlpExportBasicAuth {
+                    username: "user".into(),
+                    password: "password".into(),
+                }),
+            },
+            Some(Utf8Path::new("/run/ca.pem")),
+        );
+
+        assert_eq!(
+            robot.command_line_args,
+            [
+                "--listener",
+                "RobotmkLibrary.instrumentation.listener.RobotmkListener;protocol=grpc;endpoint=https://[::1]:4317;certificate=/run/ca.pem"
+            ]
+        );
+        assert_eq!(
+            robot.envs_rendered_obfuscated,
+            [(
+                "OTEL_EXPORTER_OTLP_HEADERS".into(),
+                "Authorization=Basic%20dXNlcjpwYXNzd29yZA==".into()
+            )]
         );
     }
 
