@@ -15,6 +15,34 @@ pub struct Config {
     pub rcc_config: RCCConfig,
     pub conda_config: CondaConfig,
     pub plan_groups: Vec<SequentialPlanGroup>,
+    pub otlp_export: Option<OtlpExportConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct OtlpExportConfig {
+    pub protocol: OtlpExportProtocol,
+    pub host: String,
+    pub port: u16,
+    pub tls: Option<OtlpExportTls>,
+    pub basic_auth: Option<OtlpExportBasicAuth>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OtlpExportProtocol {
+    Http,
+    Grpc,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct OtlpExportTls {
+    pub ca_certificate: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct OtlpExportBasicAuth {
+    pub username: String,
+    pub password: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -181,4 +209,39 @@ pub struct PlanMetadata {
     pub application: String,
     pub suite_name: String,
     pub variant: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn otlp_export_as_written_by_the_bakery() {
+        let config: OtlpExportConfig = from_str(
+            r#"{
+                "protocol": "grpc",
+                "host": "checkmk.example.com",
+                "port": 4317,
+                "tls": {"ca_certificate": null},
+                "basic_auth": {"username": "robotmk", "password": "secret"}
+            }"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            config,
+            OtlpExportConfig {
+                protocol: OtlpExportProtocol::Grpc,
+                host: "checkmk.example.com".into(),
+                port: 4317,
+                tls: Some(OtlpExportTls {
+                    ca_certificate: None
+                }),
+                basic_auth: Some(OtlpExportBasicAuth {
+                    username: "robotmk".into(),
+                    password: "secret".into(),
+                }),
+            }
+        );
+    }
 }

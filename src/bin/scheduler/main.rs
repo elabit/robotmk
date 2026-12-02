@@ -192,6 +192,7 @@ mod tests {
                 micromamba_binary_path: Utf8PathBuf::from("/test/micromamba"),
                 base_directory: Utf8PathBuf::from("/test/conda"),
             },
+            otlp_export: None,
             plan_groups: vec![SequentialPlanGroup {
                 plans: vec![
                     PlanConfig {

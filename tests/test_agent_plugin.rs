@@ -55,6 +55,7 @@ fn create_config(runtime_dir: &Utf8Path) -> Config {
             micromamba_binary_path: "/micromamba".into(),
             base_directory: Utf8PathBuf::default(),
         },
+        otlp_export: None,
         plan_groups: vec![],
     }
 }
