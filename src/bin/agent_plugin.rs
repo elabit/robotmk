@@ -1,7 +1,10 @@
 use camino::Utf8PathBuf;
 use clap::Parser;
 use robotmk::{
-    config::{Config, OtlpExportBasicAuth, OtlpExportConfig},
+    config::{
+        Config, OtlpExportBasicAuth, OtlpExportConfig, PlanConfig, RobotConfig,
+        RobotFrameworkObfuscatedEnvVar, SequentialPlanGroup,
+    },
     lock::Locker,
     results::ConfigSection,
     results::results_directory,
@@ -35,18 +38,46 @@ fn config_path_from_env() -> Result<Utf8PathBuf, String> {
     Ok(Utf8PathBuf::from(config_dir).join("robotmk.json"))
 }
 
-/// Checkmk does not use the password, keep it out of the agent output.
-fn obfuscate_otlp_export_password(config: Config) -> Config {
+const SECRET_PLACEHOLDER: &str = "***";
+
+/// Checkmk does not use the secrets, keep them out of the agent output.
+fn obfuscate_secrets(config: Config) -> Config {
     Config {
         otlp_export: config.otlp_export.map(|otlp_export| OtlpExportConfig {
             basic_auth: otlp_export
                 .basic_auth
                 .map(|basic_auth| OtlpExportBasicAuth {
-                    password: "***".into(),
+                    password: SECRET_PLACEHOLDER.into(),
                     ..basic_auth
                 }),
             ..otlp_export
         }),
+        plan_groups: config
+            .plan_groups
+            .into_iter()
+            .map(|plan_group| SequentialPlanGroup {
+                plans: plan_group
+                    .plans
+                    .into_iter()
+                    .map(|plan| PlanConfig {
+                        robot_config: RobotConfig {
+                            environment_variables_rendered_obfuscated: plan
+                                .robot_config
+                                .environment_variables_rendered_obfuscated
+                                .into_iter()
+                                .map(|variable| RobotFrameworkObfuscatedEnvVar {
+                                    value: SECRET_PLACEHOLDER.into(),
+                                    ..variable
+                                })
+                                .collect(),
+                            ..plan.robot_config
+                        },
+                        ..plan
+                    })
+                    .collect(),
+                ..plan_group
+            })
+            .collect(),
         ..config
     }
 }
@@ -95,7 +126,7 @@ fn main() {
         }
     };
     report_config_section(&ConfigSection::FileContent(
-        serde_json::to_string(&obfuscate_otlp_export_password(config.clone()))
+        serde_json::to_string(&obfuscate_secrets(config.clone()))
             .expect("Config was read from JSON, so it should serialize to JSON"),
     ));
     let sections = read(

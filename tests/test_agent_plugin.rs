@@ -1,8 +1,10 @@
 use assert_cmd::cargo::cargo_bin_cmd;
 use camino::{Utf8Path, Utf8PathBuf};
 use robotmk::config::{
-    CondaConfig, Config, OtlpExportBasicAuth, OtlpExportConfig, OtlpExportProtocol, RCCConfig,
-    RCCProfileConfig,
+    CondaConfig, Config, EnvironmentConfig, ExecutionConfig, OtlpExportBasicAuth, OtlpExportConfig,
+    OtlpExportProtocol, PlanConfig, PlanMetadata, RCCConfig, RCCProfileConfig, RetryStrategy,
+    RobotConfig, RobotFrameworkObfuscatedEnvVar, SequentialPlanGroup, SessionConfig, Source,
+    WorkingDirectoryCleanupConfig,
 };
 use robotmk::lock::Locker;
 use robotmk::results::{ConfigSection, results_directory};
@@ -48,7 +50,7 @@ fn test_agent_plugin() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn create_config(runtime_dir: &Utf8Path, otlp_export_password: &str) -> Config {
+fn create_config(runtime_dir: &Utf8Path, secret_fields_value: &str) -> Config {
     Config {
         runtime_directory: runtime_dir.into(),
         rcc_config: RCCConfig {
@@ -67,10 +69,50 @@ fn create_config(runtime_dir: &Utf8Path, otlp_export_password: &str) -> Config {
             tls: None,
             basic_auth: Some(OtlpExportBasicAuth {
                 username: "robotmk".into(),
-                password: otlp_export_password.into(),
+                password: secret_fields_value.into(),
             }),
         }),
-        plan_groups: vec![],
+        plan_groups: vec![SequentialPlanGroup {
+            plans: vec![PlanConfig {
+                id: "plan".into(),
+                source: Source::Manual {
+                    base_dir: "/suite".into(),
+                },
+                robot_config: RobotConfig {
+                    robot_target: "tasks.robot".into(),
+                    top_level_suite_name: None,
+                    suites: vec![],
+                    tests: vec![],
+                    test_tags_include: vec![],
+                    test_tags_exclude: vec![],
+                    variables: vec![],
+                    variable_files: vec![],
+                    argument_files: vec![],
+                    exit_on_failure: false,
+                    environment_variables_rendered_obfuscated: vec![
+                        RobotFrameworkObfuscatedEnvVar {
+                            name: "SECRET".into(),
+                            value: secret_fields_value.into(),
+                        },
+                    ],
+                },
+                execution_config: ExecutionConfig {
+                    n_attempts_max: 1,
+                    retry_strategy: RetryStrategy::Complete,
+                    timeout: 10,
+                },
+                environment_config: EnvironmentConfig::System,
+                session_config: SessionConfig::Current,
+                working_directory_cleanup_config: WorkingDirectoryCleanupConfig::MaxExecutions(4),
+                host: Host::Source,
+                metadata: PlanMetadata {
+                    application: "app".into(),
+                    suite_name: "suite".into(),
+                    variant: "".into(),
+                },
+            }],
+            execution_interval: 60,
+        }],
     }
 }
 
