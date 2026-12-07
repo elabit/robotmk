@@ -9,9 +9,9 @@ use std::fs;
 use std::time::Duration;
 use tokio::task::yield_now;
 use tokio_util::sync::CancellationToken;
-use windows::Win32::Foundation::VARIANT_FALSE;
+use windows::Win32::Foundation::{SCHED_E_TASK_NOT_RUNNING, VARIANT_FALSE};
 use windows::Win32::System::{Com, TaskScheduler, Variant::VARIANT};
-use windows::core::{BSTR, HRESULT, Interface, Result as WinApiResult};
+use windows::core::{BSTR, Interface, Result as WinApiResult};
 
 pub fn run_task(task_spec: &TaskSpec) -> AnyhowResult<Outcome<i32>> {
     debug!(
@@ -193,10 +193,10 @@ impl TaskManager {
     ) -> WinApiResult<Outcome<WinApiResult<()>>> {
         let (name, running_task) = unsafe {
             let name = task.Name()?;
-            debug!("Starting task {name}");
+            debug!("Starting task {}", name.display());
             (name, task.Run(&VARIANT::default())?)
         };
-        debug!("Waiting for task {name} to complete");
+        debug!("Waiting for task {} to complete", name.display());
         let outcome = waited(
             Duration::from_secs(timeout),
             cancellation_token,
@@ -204,7 +204,7 @@ impl TaskManager {
         )
         .await;
         if !matches!(outcome, Outcome::Completed(Ok(_))) {
-            error!("Killing task {name}");
+            error!("Killing task {}", name.display());
             let _ = self.kill_task(&running_task);
         }
         Ok(outcome)
@@ -213,7 +213,7 @@ impl TaskManager {
     fn delete_task(&self, task: &TaskScheduler::IRegisteredTask) -> WinApiResult<()> {
         unsafe {
             let name = task.Name()?;
-            debug!("Deleting task {name}");
+            debug!("Deleting task {}", name.display());
             self.task_folder.DeleteTask(&name, 0)
         }
     }
@@ -226,8 +226,7 @@ impl TaskManager {
             let refresh = unsafe { running_task.Refresh() };
             match refresh {
                 Ok(()) => yield_now().await,
-                // Error { code: HRESULT(0x8004130B), message: "There is no running instance of the task." }
-                Err(e) if e.code() == HRESULT::from_win32(0x8004130Bu32) => return Ok(()),
+                Err(e) if e.code() == SCHED_E_TASK_NOT_RUNNING => return Ok(()),
                 e => return e,
             }
         }
