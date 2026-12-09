@@ -11,6 +11,7 @@ use robotmk::config::{
 };
 use robotmk::machine_id::machine_id;
 use robotmk::section::Host;
+use std::fs::read_to_string;
 
 // Test that a robot run by the scheduler exports its traces and logs through the listener of the
 // Robotmk library. Requires the library in the system Python.
@@ -35,14 +36,21 @@ async fn test_scheduler_exports_robot_run_via_otlp() -> AnyhowResult<()> {
     )
     .await?;
 
-    let plan_run_ids = directory_entries(
-        test_dir_path
-            .join("working")
-            .join("plans")
-            .join("otlp_export"),
-        1,
-    );
+    let plan_working_directory = test_dir_path
+        .join("working")
+        .join("plans")
+        .join("otlp_export");
+    let plan_run_ids = directory_entries(&plan_working_directory, 1);
     assert_eq!(plan_run_ids.len(), 1);
+    // Robot succeeds even if the listener cannot be loaded or cannot export, and reports it here.
+    eprintln!(
+        "stderr of robot:\n{}",
+        read_to_string(
+            plan_working_directory
+                .join(&plan_run_ids[0])
+                .join("1.stderr")
+        )?
+    );
     let mut expected_cmk_attributes = vec![
         ("cmk.application".to_string(), "app".to_string()),
         ("cmk.attempt".to_string(), "1".to_string()),
