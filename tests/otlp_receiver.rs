@@ -106,7 +106,10 @@ async fn receive_traces(
             received.lock().unwrap().traces.push(request);
             StatusCode::OK
         }
-        Err(_) => StatusCode::BAD_REQUEST,
+        Err(error) => {
+            eprintln!("Failed to decode the exported traces: {error}");
+            StatusCode::BAD_REQUEST
+        }
     }
 }
 
@@ -119,7 +122,10 @@ async fn receive_logs(
             received.lock().unwrap().logs.push(request);
             StatusCode::OK
         }
-        Err(_) => StatusCode::BAD_REQUEST,
+        Err(error) => {
+            eprintln!("Failed to decode the exported logs: {error}");
+            StatusCode::BAD_REQUEST
+        }
     }
 }
 
