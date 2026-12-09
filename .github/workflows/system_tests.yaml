@@ -74,6 +74,10 @@ jobs:
         env:
           N_SECONDS_RUN_MAX: 900
 
+      - run: cargo test --target=x86_64-pc-windows-msvc --test test_scheduler_otlp_export -- --nocapture --ignored
+        env:
+          N_SECONDS_RUN_MAX: 120
+
       - run: cargo test --target=x86_64-pc-windows-msvc test_take_ownership_recursively -- --nocapture --ignored
 
   linux:
@@ -155,6 +159,10 @@ jobs:
         with:
           name: system_test_debug_information_conda_from_archive
           path: /tmp/test_conda_from_archive_scheduler
+
+      - run: cargo test --target=x86_64-unknown-linux-musl --test test_scheduler_otlp_export -- --nocapture --ignored
+        env:
+          N_SECONDS_RUN_MAX: 120
 
       - run: rm -rf /tmp/robotmk_post_build_command_test
       - run: cargo test --target=x86_64-unknown-linux-musl --test test_conda_post_build_commands -- --nocapture --ignored

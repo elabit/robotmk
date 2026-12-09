@@ -53,6 +53,9 @@ features = [
 
 [dev-dependencies]
 assert_cmd = "2.2.2"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "logs", "trace"] }
+prost = "0.14.6"
 tempfile = "3.27.0"
 
 [[bin]]
