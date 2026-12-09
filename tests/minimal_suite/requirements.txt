@@ -1,2 +1,2 @@
-robotframework>=6.0
-
+robotframework>=7.0
+robotframework-robotmklibrary>=0.1.0
