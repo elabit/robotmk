@@ -16,7 +16,7 @@ pub fn format(
     write!(
         w,
         "[{}] {} [{}] {}:{}: {}",
-        now.now_utc_owned().strftime(TIMESTAMP_FORMAT),
+        now.format(TIMESTAMP_FORMAT),
         record.level(),
         record.module_path().unwrap_or("<unnamed>"),
         record.file().unwrap_or("<unnamed>"),
@@ -29,7 +29,7 @@ pub fn init(
     specification: LogSpecification,
     path: Option<Utf8PathBuf>,
 ) -> Result<LoggerHandle, FlexiLoggerError> {
-    let logger = Logger::with(specification);
+    let logger = Logger::with(specification).use_utc();
     match path {
         Some(path) => logger.log_to_file(FileSpec::try_from(path)?),
         None => logger.log_to_stderr(),
